@@ -21,6 +21,9 @@ php artisan vendor:publish --tag=spid-laravel-trentino-config
 | `transaction_log.table` | string | `spid_transaction_logs` | `SPID_TRENTINO_TRANSACTION_LOG_TABLE` | Table of the transaction log (read by the migration and the model). |
 | `transaction_log.retention_months` | int | `24` | `SPID_TRENTINO_TRANSACTION_LOG_RETENTION_MONTHS` | Retention used by `spid:prune-logs`; values below 24 are raised to 24. |
 | `transaction_log.fail_closed` | bool | `false` | `SPID_TRENTINO_TRANSACTION_LOG_FAIL_CLOSED` | `true` aborts a login or token refresh whose log row cannot be written; `false` logs the failure and continues. Logout is never blocked. See [failure handling](transaction-log.md#failure-handling). |
+| `transaction_log.keys` | string, array or null | `null` | `SPID_TRENTINO_TRANSACTION_LOG_KEYS` | Versioned HMAC keys, `id:secret,id2:secret2` (a secret may be `base64:...`). The id `app` always means `APP_KEY`. See [keys and rotation](transaction-log.md#keys-and-rotation). |
+| `transaction_log.current_key` | string | `app` | `SPID_TRENTINO_TRANSACTION_LOG_CURRENT_KEY` | Id of the HMAC key that signs new rows. |
+| `transaction_log.digest_disk` | string or null | `null` | `SPID_TRENTINO_TRANSACTION_LOG_DIGEST_DISK` | Disk receiving the daily [digests](transaction-log.md#daily-digests) of `spid:log-digest`; `null` disables them. |
 | `register_routes` | bool | `true` | none | `false` skips loading the package routes; register your own with the same names. |
 | `routes.login` | string | `/spid/login` | none | Path of the `spid.login` route (GET). |
 | `routes.callback` | string | `/spid/callback` | none | Path of the `spid.callback` route (GET). |

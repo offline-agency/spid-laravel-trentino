@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\Redirect;
 use Illuminate\Support\Facades\Session;
 use Jumbojett\OpenIDConnectClientException;
 use LogicException;
-use OfflineAgency\SpidLaravelTrentino\Exceptions\TransactionLogUnavailable;
 use OfflineAgency\SpidLaravelTrentino\Exceptions\AuthenticationRejected;
+use OfflineAgency\SpidLaravelTrentino\Exceptions\TransactionLogUnavailable;
 use OfflineAgency\SpidLaravelTrentino\SessionKeys;
 use OfflineAgency\SpidLaravelTrentino\SpidTrentinoUser;
 

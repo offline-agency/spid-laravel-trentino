@@ -19,8 +19,8 @@ use OfflineAgency\SpidLaravelTrentino\Console\Commands\WriteSpidTransactionLogDi
 use OfflineAgency\SpidLaravelTrentino\Http\Middleware\EnsureValidSpidToken;
 use OfflineAgency\SpidLaravelTrentino\Http\Middleware\RefreshSpidTokenIfNeeded;
 use OfflineAgency\SpidLaravelTrentino\OpenIdConnect\LaravelOpenIDConnectClient;
-use OfflineAgency\SpidLaravelTrentino\Support\SpidLevel;
 use OfflineAgency\SpidLaravelTrentino\Support\RouteThrottle;
+use OfflineAgency\SpidLaravelTrentino\Support\SpidLevel;
 
 class SpidTrentinoServiceProvider extends ServiceProvider
 {

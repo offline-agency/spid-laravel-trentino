@@ -27,4 +27,7 @@ final class SessionKeys
 
     /** Prefix of the OIDC state, nonce and PKCE verifier kept during the login round trip. */
     public const string OIDC_PREFIX = 'spid_trentino_oidc_';
+
+    /** State of the pending login on the local AAC simulator (see LocalSimulator\LocalAacClient). */
+    public const string LOCAL_SIMULATOR_STATE = 'spid_trentino_local_simulator_state';
 }

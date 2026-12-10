@@ -7,9 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Local AAC simulator for development (`local_simulator` configuration, `SPID_TRENTINO_LOCAL_SIMULATOR`): when enabled and the environment is in `local_simulator.environments` (default `local`, never `production`), the OIDC client is replaced by `LocalSimulator\LocalAacClient` and `GET`/`POST /spid/local-aac/authorize` (`spid.local-aac.authorize`, `spid.local-aac.respond`) serve a standalone, publishable page (`spid-laravel-trentino::local-aac`) to log in as an existing user or a new synthetic identity, or to deny consent. State checked with `hash_equals`, one-time codes bound to the state and valid for 300 seconds, fiscal codes sent as 16 characters without the `TINIT-` prefix. New `SessionKeys::LOCAL_SIMULATOR_STATE`. See [docs/local-simulator.md](docs/local-simulator.md).
 - Transaction log for the SPID/CIE OIDC retention policy (based on #3): every OIDC message of a login (authentication, token, userinfo, refresh, logout) is stored encrypted with an HMAC-SHA256, grouped by transaction id; `spid:prune-logs` command with a 24-month floor; `transaction_log` configuration; `SessionKeys::TRANSACTION_ID`. Access and refresh tokens are stored only as SHA-256 hashes and the client secret never.
 - `transaction_log.fail_closed` option (default `false`): aborts a login or token refresh whose transaction log row cannot be written, with the message `SPID login is temporarily unavailable. Please try again later.`; logout is never blocked. New `TransactionLogUnavailable` exception (KI-17).
 - `spid:check-logs` health check (`--max-age`, `--sample`): fails when the log is disabled, its table is missing, a recent write failed with no row written since, a recent successful login produced no row, or a sampled row does not verify. The times of the last successful login and of the last failed write are kept in the cache (`SpidTrentino::LAST_LOGIN_CACHE_KEY`, `SpidTransactionLogger::LAST_WRITE_FAILURE_CACHE_KEY`) (KI-17).
+
+### Changed
+- Requires `illuminate/validation` (`^12.69|^13.30`), used by the local simulator. Laravel applications already have it.
 
 ## [2.1.0] - 2026-10-07
 

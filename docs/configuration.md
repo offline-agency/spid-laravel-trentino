@@ -21,6 +21,9 @@ php artisan vendor:publish --tag=spid-laravel-trentino-config
 | `transaction_log.table` | string | `spid_transaction_logs` | `SPID_TRENTINO_TRANSACTION_LOG_TABLE` | Table of the transaction log (read by the migration and the model). |
 | `transaction_log.retention_months` | int | `24` | `SPID_TRENTINO_TRANSACTION_LOG_RETENTION_MONTHS` | Retention used by `spid:prune-logs`; values below 24 are raised to 24. |
 | `transaction_log.fail_closed` | bool | `false` | `SPID_TRENTINO_TRANSACTION_LOG_FAIL_CLOSED` | `true` aborts a login or token refresh whose log row cannot be written; `false` logs the failure and continues. Logout is never blocked. See [failure handling](transaction-log.md#failure-handling). |
+| `local_simulator.enabled` | bool | `false` | `SPID_TRENTINO_LOCAL_SIMULATOR` | Use the [local AAC simulator](local-simulator.md) instead of AAC. Effective only when the environment is in `local_simulator.environments`, never in `production`. |
+| `local_simulator.environments` | array | `['local']` | none | Environments where the simulator may run (wildcards allowed). `production` is always excluded. |
+| `local_simulator.path` | string | `/spid/local-aac/authorize` | none | Path of the simulator page (`spid.local-aac.authorize`, GET) and form (`spid.local-aac.respond`, POST). |
 | `register_routes` | bool | `true` | none | `false` skips loading the package routes; register your own with the same names. |
 | `routes.login` | string | `/spid/login` | none | Path of the `spid.login` route (GET). |
 | `routes.callback` | string | `/spid/callback` | none | Path of the `spid.callback` route (GET). |
@@ -39,6 +42,8 @@ The routes file is loaded only when `register_routes` is `true`. All three route
 | GET | `/spid/login` | `spid.login` | `login` |
 | GET | `/spid/callback` | `spid.callback` | `callback` |
 | POST | `/spid/logout` | `spid.logout` | `logout` |
+
+The [local simulator](local-simulator.md) routes (`spid.local-aac.authorize`, `spid.local-aac.respond`) are registered only while the simulator is active, independently of `register_routes`.
 
 `spid.valid` redirects guests to `route('spid.login')`, so when you register your own routes keep the name `spid.login`.
 

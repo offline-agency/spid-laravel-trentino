@@ -86,6 +86,20 @@ return [
     ],
 
     /*
+    | Local AAC simulator, for development without a real identity provider.
+    | When enabled AND the application environment is in "environments", the
+    | OIDC client is replaced by LocalAacClient and the GET/POST "path" routes
+    | (spid.local-aac.authorize / spid.local-aac.respond) show a page where the
+    | developer picks a synthetic identity, grants or denies consent. It is
+    | never active in production, whatever these values say.
+    */
+    'local_simulator' => [
+        'enabled' => env('SPID_TRENTINO_LOCAL_SIMULATOR', false),
+        'environments' => ['local'],
+        'path' => '/spid/local-aac/authorize',
+    ],
+
+    /*
     | Controller handling login, callback and logout. Extend SpidAuthController
     | to customize how users are created or authenticated.
     */

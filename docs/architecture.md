@@ -50,7 +50,7 @@ flowchart LR
 
 | Class | Responsibility | Depends on |
 |-------|----------------|------------|
-| `SpidTrentinoServiceProvider` | Merges config, binds the OIDC client and the service, registers middleware aliases, views, routes (unless `register_routes` is false) and publish tags | Config, Router, URL |
+| `SpidTrentinoServiceProvider` | Merges config, binds the OIDC client and the service, registers middleware aliases, views, routes (unless `register_routes` is false), the local simulator routes (only while it is active) and publish tags | Config, Router, URL |
 | `SpidTrentino` | Service used by controller, middleware and facade: login redirect, callback, token refresh, logout, userinfo | `LaravelOpenIDConnectClient`, `TokenResponse`, `SessionExpiry`, `LogRedactor`, events, Auth, Session, Request, Log, Event facades |
 | `SpidTrentinoFacade` | Facade with accessor `SpidTrentino::class` (alias `SpidTrentino`) | `SpidTrentino` |
 | `OpenIdConnect\LaravelOpenIDConnectClient` | jumbojett adapted to Laravel (session, redirects, HTTP, caching, claim hardening, token response guard) | `Jumbojett\OpenIDConnectClient`, Session, Cache, Http, Request facades |
@@ -68,12 +68,14 @@ flowchart LR
 | `Http\Middleware\EnsureValidSpidToken` | End the session when the SPID user or token is missing or expired | `SessionExpiry`, Auth, Session, Redirect, Response, URL |
 | `Events\SpidTrentinoLoggedIn`, `Events\SpidTrentinoLoggedOut` | Carry the `SpidTrentinoUser` | `SpidTrentinoUser` |
 | `Testing\MockOpenIDConnectClient` | Offline client for application tests | `LaravelOpenIDConnectClient` |
+| `LocalSimulator\LocalAacClient` | Client used by the [local simulator](local-simulator.md): state in the session, one-time codes in the cache | `MockOpenIDConnectClient`, Session, Cache, URL |
+| `Http\Controllers\LocalAacController` | Simulator page (`show`) and grant/deny form (`respond`) | `LocalAacClient`, Validator, Config, Redirect, URL, view factory |
 
 ## Container bindings
 
 | Abstract | Binding | Why |
 |----------|---------|-----|
-| `LaravelOpenIDConnectClient::class` | `bind` (new instance per resolution), built from config in `makeClient()` | The client holds per-flow state (tokens, discovery); never share it |
+| `LaravelOpenIDConnectClient::class` | `bind` (new instance per resolution), built from config in `makeClient()`, or a `LocalAacClient` while the [local simulator](local-simulator.md) is active | The client holds per-flow state (tokens, discovery); never share it |
 | `SpidTrentino::class` | `scoped` (one per request or job) | Safe under Octane and queue workers; the facade and the middleware get the same instance within a request |
 
 `SpidTrentino` receives the client through constructor injection, and the controller and middleware receive `SpidTrentino` the same way. Nothing is created with `new`, so tests and applications can swap the client:

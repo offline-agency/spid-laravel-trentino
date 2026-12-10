@@ -42,6 +42,7 @@
         "illuminate/routing": "^12.69|^13.30",
         "illuminate/session": "^12.69|^13.30",
         "illuminate/support": "^12.69|^13.30",
+        "illuminate/validation": "^12.69|^13.30",
         "illuminate/view": "^12.69|^13.30",
         "jumbojett/openid-connect-php": "^1.0.2"
     },

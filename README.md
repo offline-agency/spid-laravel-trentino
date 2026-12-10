@@ -121,6 +121,10 @@ Route::middleware(['web', 'auth', 'spid.refresh', 'spid.valid'])->group(function
 
 Opening `/area-riservata` as a guest sends the user to `spid.login` (through `auth` and `redirectGuestsTo()` from step 5). Clicking the button starts the SPID login at `/spid/login`; after AAC the user returns to `/spid/callback`, is created or updated by fiscal code, logged in, and redirected to the page they asked for.
 
+## Local development without AAC
+
+Set `SPID_TRENTINO_LOCAL_SIMULATOR=true` with `APP_ENV=local` and `/spid/login` opens a local simulator page instead of AAC: pick an existing user or a new synthetic identity (16-character fiscal code, no `TINIT-` prefix), or deny consent. The callback runs the normal package flow. The simulator is never active in production. See [docs/local-simulator.md](docs/local-simulator.md).
+
 ## Documentation
 
 For applications using the package:
@@ -137,6 +141,7 @@ For applications using the package:
 - [Troubleshooting](docs/troubleshooting.md): log messages, causes and fixes
 - [Security](docs/security.md): what is validated, logging, production checklist
 - [Transaction log](docs/transaction-log.md): SPID/CIE OIDC retention policy (24 months), pruning, integrity checks
+- [Local simulator](docs/local-simulator.md): try the SPID login locally without AAC (synthetic identities, grant or deny consent)
 
 For maintainers:
 

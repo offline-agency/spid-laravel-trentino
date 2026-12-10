@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use OfflineAgency\SpidLaravelTrentino\Console\Commands\CheckSpidTransactionLogs;
+use OfflineAgency\SpidLaravelTrentino\Console\Commands\NormalizeFiscalCodes;
 use OfflineAgency\SpidLaravelTrentino\Console\Commands\PruneSpidTransactionLogs;
 use OfflineAgency\SpidLaravelTrentino\Console\Commands\VerifySpidTransactionLogs;
 use OfflineAgency\SpidLaravelTrentino\Console\Commands\WriteSpidTransactionLogDigest;
@@ -60,7 +61,7 @@ class SpidTrentinoServiceProvider extends ServiceProvider
                 __DIR__.'/../database/migrations' => $this->app->databasePath('migrations'),
             ], 'spid-laravel-trentino-migrations');
 
-            $this->commands([PruneSpidTransactionLogs::class, CheckSpidTransactionLogs::class, VerifySpidTransactionLogs::class, WriteSpidTransactionLogDigest::class]);
+            $this->commands([PruneSpidTransactionLogs::class, CheckSpidTransactionLogs::class, VerifySpidTransactionLogs::class, WriteSpidTransactionLogDigest::class, NormalizeFiscalCodes::class]);
         }
     }
 

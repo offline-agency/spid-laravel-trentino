@@ -134,6 +134,7 @@ There are no Critical issues open.
 | # | Issue | Fixed by |
 |---|-------|----------|
 | KI-16 | Unauthenticated requests to `spid.login` and `spid.callback` grew the transaction log without bound | `throttle` option (default `'20,1'`) rate limiting both routes per client IP and route; throttled requests write no row. See [rate limiting](security.md#rate-limiting) |
+| KI-19 | Fiscal codes were not normalized before matching users: `TINIT-X`, `X` and `x` were three different users | `Support\FiscalCode::normalize()` (trim, uppercase, strip `TINIT-`) for matching and storage, and `spid:normalize-fiscal-codes` for existing users. Breaking; see [UPGRADE.md](../UPGRADE.md#upgrading-from-2x-to-30) |
 
 ## Resolved in 2.0
 

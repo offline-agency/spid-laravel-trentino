@@ -111,8 +111,8 @@ return [
     | claim names (see docs/known-issues.md, KI-01).
     */
     'claims' => [
-        'acr' => ['id_token:acr', 'userinfo:enti-acr.acr'],
-        'issuer_source' => ['userinfo:enti-issuersource.issuerSource'],
+        'acr' => ['id_token:acr', 'userinfo:enti-acr.acr', 'userinfo:acr.acr'],
+        'issuer_source' => ['userinfo:enti-issuersource.issuerSource', 'userinfo:issuersource.issuerSource'],
     ],
 
     /*

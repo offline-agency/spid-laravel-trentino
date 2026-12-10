@@ -66,10 +66,10 @@ class SpidTrentinoUser implements Arrayable, JsonSerializable
             ->setId(self::stringClaim($data, 'id'))
             ->setFamilyName(self::stringClaim($data, 'family_name'))
             ->setEmail(self::stringClaim($data, 'email'))
-            ->setEntiIssuerSource(self::arrayClaim($data, 'enti-issuersource'))
-            ->setEntiAcr(self::arrayClaim($data, 'enti-acr'))
-            ->setEntiSpid(self::arrayClaim($data, 'enti-spid'))
-            ->setEntiCodiceFiscale(self::arrayClaim($data, 'enti-codicefiscale'));
+            ->setEntiIssuerSource(self::aacClaim($data, 'issuersource'))
+            ->setEntiAcr(self::aacClaim($data, 'acr'))
+            ->setEntiSpid(self::aacClaim($data, 'spid'))
+            ->setEntiCodiceFiscale(self::aacClaim($data, 'codicefiscale'));
     }
 
     /**
@@ -336,6 +336,16 @@ class SpidTrentinoUser implements Arrayable, JsonSerializable
         $value = $data[$key] ?? null;
 
         return is_string($value) || is_int($value) || is_float($value) ? (string) $value : '';
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $data
+     * @return array<array-key, mixed>
+     */
+    private static function aacClaim(array $data, string $name): array
+    {
+        // AAC is dropping the "enti-" prefix: accept both forms, the prefixed one first.
+        return self::arrayClaim($data, 'enti-'.$name) ?: self::arrayClaim($data, $name);
     }
 
     /**

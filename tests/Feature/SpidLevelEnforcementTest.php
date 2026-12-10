@@ -39,8 +39,8 @@ it('changes nothing when required_acr is null', function () {
     expect(config('spid-laravel-trentino.required_acr'))->toBeNull()
         ->and(config('spid-laravel-trentino.allowed_issuer_sources'))->toBeNull()
         ->and(config('spid-laravel-trentino.claims'))->toBe([
-            'acr' => ['id_token:acr', 'userinfo:enti-acr.acr'],
-            'issuer_source' => ['userinfo:enti-issuersource.issuerSource'],
+            'acr' => ['id_token:acr', 'userinfo:enti-acr.acr', 'userinfo:acr.acr'],
+            'issuer_source' => ['userinfo:enti-issuersource.issuerSource', 'userinfo:issuersource.issuerSource'],
         ]);
 
     levelCallback(null, ['enti-acr' => null, 'enti-issuersource' => null])->assertRedirect('/');

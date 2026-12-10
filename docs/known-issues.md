@@ -129,9 +129,10 @@ There are no Critical issues open.
 
 | # | Issue | Fixed by |
 |---|-------|----------|
-| KI-17 | Transaction log write failures did not stop or alert anyone | `transaction_log.fail_closed` (opt-in) aborts logins and refreshes whose row cannot be written; `spid:check-logs` detects a missing table, logins without rows and rows that fail their integrity check. See [failure handling](transaction-log.md#failure-handling) and [monitoring](transaction-log.md#monitoring) |
 | KI-13 | Transaction log integrity checks depended on the current `APP_KEY`: rotating it made older rows fail `verifyIntegrity()` | Versioned HMAC keys (`transaction_log.keys`, `transaction_log.current_key`); each row records its key in `key_id` and is verified with that key. Rows signed with `app` (`APP_KEY`, including every row written before the upgrade) are also verified with the keys in `APP_PREVIOUS_KEYS`. See [keys and rotation](transaction-log.md#keys-and-rotation) |
 | KI-15 | The transaction log was not tamper-evident: a row could be rewritten with a recomputed HMAC, and deleted rows left no trace | SHA-256 hash chain over every row, checkpoints recorded by `spid:prune-logs`, `spid:verify-logs`, and daily digests of the chain on write-once storage with `spid:log-digest`; key escrow documented. See [hash chain](transaction-log.md#hash-chain) |
+| KI-17 | Transaction log write failures did not stop or alert anyone | `transaction_log.fail_closed` (opt-in) aborts logins and refreshes whose row cannot be written; `spid:check-logs` detects a missing table, logins without rows and rows that fail their integrity check. See [failure handling](transaction-log.md#failure-handling) and [monitoring](transaction-log.md#monitoring) |
+| KI-18 | The SPID assurance level and identity source were not enforced | `required_acr` (requested with `acr_values`, enforced on the callback) and `allowed_issuer_sources`, read through configurable `claims.acr` and `claims.issuer_source` paths. The default claim names still depend on [KI-01](#ki-01-aac-claim-names-are-not-verified-against-a-real-userinfo-response), which stays open. See [security](security.md#spid-level-and-identity-provider) |
 
 ## Resolved in 2.0
 

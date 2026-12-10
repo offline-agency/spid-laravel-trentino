@@ -102,6 +102,14 @@ Two different situations:
 - **Cause:** `transaction_log.fail_closed` is `true` and a transaction log row could not be written. The log has `[SPID] Transaction log write failed` (with the exception class) followed by `[SPID] Login aborted: the transaction log is unavailable`.
 - **Fix:** run `php artisan spid:check-logs` and fix the database problem it reports (missing table: publish and run the migrations; read-only or full database). Logins work again as soon as rows can be written. See [failure handling](transaction-log.md#failure-handling).
 
+## Login rejected for the SPID level or the identity provider
+
+- **Message:** `Your SPID login does not meet the security level required by this service.` or `Your identity provider is not accepted by this service.`
+- **Log:** `[SPID] Login rejected` with `reason` (`acr` or `issuer_source`) and one of:
+  - `The SPID level <acr> is below the required SpidLn.`: the user logged in at a lower level; AAC should have asked for the required one (check that the login request carries `acr_values`).
+  - `The SPID level of the login could not be determined (required: SpidLn).`: neither the ID token `acr` nor `enti-acr.acr` carries a SPID level. Inspect the `token_response` and `userinfo_response` rows of the [transaction log](transaction-log.md) and adjust `claims.acr`.
+  - `The identity provider [<source>] is not allowed.` or `The identity provider of the login could not be determined.`: check `allowed_issuer_sources` and `claims.issuer_source`.
+
 ## Other errors
 
 | Message | Cause | Fix |

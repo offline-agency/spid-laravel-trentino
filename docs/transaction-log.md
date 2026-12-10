@@ -216,6 +216,10 @@ SPID_TRENTINO_TRANSACTION_LOG_DIGEST_DISK=spid-digests
 
 Without the digests, someone with write access to the database could rebuild the whole chain after changing a row; with them, the rebuilt chain no longer matches the published hashes.
 
+## Unauthenticated requests
+
+`authentication_request` and `authentication_response` are written before the user is authenticated, so the login and callback routes are [rate limited](security.md#rate-limiting) to keep bots from growing the log. An `authentication_request` without a callback (the user never came back from AAC) is kept for the same retention as every other row. Whether such orphan rows may be pruned earlier is a decision for your data protection officer; the package does not do it.
+
 ## Pruning
 
 ```bash

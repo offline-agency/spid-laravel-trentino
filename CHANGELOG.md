@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 - Rotating `APP_KEY` no longer makes older transaction log rows fail `verifyIntegrity()`: rows signed with `APP_KEY` are also verified with `APP_PREVIOUS_KEYS`, and dedicated HMAC keys can be configured (KI-13). The log is now tamper-evident (KI-15).
 - `required_acr` and `allowed_issuer_sources` options (off by default): the minimum SPID level is requested with `acr_values` and enforced on the callback (verified ID token `acr`, then `enti-acr.acr`; higher levels accepted, unknown levels rejected), and logins from identity providers outside the list are refused. Claim locations are configurable with `claims.acr` and `claims.issuer_source`. Rejected logins get a dedicated message, the `AuthenticationRejected` exception and an `authentication_rejected` transaction log row (KI-18).
+- `throttle` option (default `'20,1'`): the `spid.login` and `spid.callback` routes are rate limited per client IP and route through the `spid-laravel-trentino` rate limiter, so unauthenticated requests cannot grow the transaction log without bound (KI-16). Set it to `null` to disable the limit; see [UPGRADE.md](UPGRADE.md).
 
 ## [2.1.0] - 2026-10-07
 

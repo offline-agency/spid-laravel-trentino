@@ -28,6 +28,7 @@ php artisan vendor:publish --tag=spid-laravel-trentino-config
 | `allowed_issuer_sources` | string, array or null | `null` | `SPID_TRENTINO_ALLOWED_ISSUER_SOURCES` | Identity providers accepted for a login, comma separated (or an array). `null` or empty accepts any. |
 | `claims.acr` | list of strings | `['id_token:acr', 'userinfo:enti-acr.acr']` | none | Where the SPID level is read: `source:dot.path`, with `source` = `id_token` (verified ID token claims) or `userinfo`. The first non-empty value wins. |
 | `claims.issuer_source` | list of strings | `['userinfo:enti-issuersource.issuerSource']` | none | Where the identity provider is read, same format as `claims.acr`. |
+| `throttle` | string, int or null | `'20,1'` | `SPID_TRENTINO_THROTTLE` | Rate limit of `spid.login` and `spid.callback`, per client IP and route: `"max"` or `"max,decayMinutes"`. `null`, `false` or an empty string disables it; any other invalid value throws an `InvalidArgumentException` at boot. See [security](security.md#rate-limiting). |
 | `register_routes` | bool | `true` | none | `false` skips loading the package routes; register your own with the same names. |
 | `routes.login` | string | `/spid/login` | none | Path of the `spid.login` route (GET). |
 | `routes.callback` | string | `/spid/callback` | none | Path of the `spid.callback` route (GET). |
@@ -39,7 +40,7 @@ php artisan vendor:publish --tag=spid-laravel-trentino-config
 
 ## Routes
 
-The routes file is loaded only when `register_routes` is `true`. All three routes use the `web` middleware group:
+The routes file is loaded only when `register_routes` is `true`. All three routes use the `web` middleware group; `spid.login` and `spid.callback` also carry the `spid-laravel-trentino` rate limiter, which applies `throttle` (and lets every request through when it is `null`):
 
 | Method | Path (default) | Name | Controller method |
 |--------|----------------|------|-------------------|

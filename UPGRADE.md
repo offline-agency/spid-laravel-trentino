@@ -1,5 +1,70 @@
 # Upgrade Guide
 
+## Upgrading from 2.x to 3.0
+
+Apply the sections below in this order: the transaction log migration and the rate limiting come with the same release as the fiscal code normalization.
+
+### Transaction log migration (required if you use the transaction log)
+
+Publish and run the new migration. It adds `key_id`, `previous_hash` and `chain_hash` to the transaction log table and creates `<table>_heads` and `<table>_checkpoints`; existing rows are not modified:
+
+```bash
+php artisan vendor:publish --tag=spid-laravel-trentino-migrations
+php artisan migrate
+```
+
+Until it runs, every transaction log write fails and is logged as `[SPID] Transaction log write failed` (logins keep working). Rows written before the upgrade keep their `APP_KEY` HMAC and are reported as legacy rows by `spid:verify-logs`.
+
+### HMAC keys (recommended)
+
+New rows are still signed with `APP_KEY` (key id `app`) until you configure dedicated keys:
+
+```dotenv
+SPID_TRENTINO_TRANSACTION_LOG_KEYS="2026a:base64:..."
+SPID_TRENTINO_TRANSACTION_LOG_CURRENT_KEY=2026a
+```
+
+Keep `APP_KEY` available (also through `APP_PREVIOUS_KEYS` after a rotation) for as long as rows signed or encrypted with it are retained, and escrow every key. See [keys and rotation](docs/transaction-log.md#keys-and-rotation).
+
+### Digests and verification (recommended)
+
+Set `SPID_TRENTINO_TRANSACTION_LOG_DIGEST_DISK` to write-once storage and schedule `spid:log-digest` and `spid:verify-logs` next to `spid:prune-logs`. See [daily digests](docs/transaction-log.md#daily-digests).
+
+### Rate limiting of the SPID routes (behavior change)
+
+`spid.login` and `spid.callback` are now limited to 20 requests per minute for each client IP on each route; further requests get `429 Too Many Requests`. Configure [trusted proxies](https://laravel.com/docs/requests#configuring-trusted-proxies) if the application runs behind a proxy, raise the limit with `SPID_TRENTINO_THROTTLE="60,1"` if many users share one address, or set `SPID_TRENTINO_THROTTLE=null` to keep the previous behavior. See [rate limiting](docs/security.md#rate-limiting).
+
+### Fiscal codes are normalized (required)
+
+The fiscal code used to find and store local users is now normalized: trimmed, uppercase and without the `TINIT-` prefix (`TINIT-RSSMRA80A01H501U` becomes `RSSMRA80A01H501U`). `SpidTrentinoUser::getFiscalNumber()` returns that form; the raw claim is still available in `getEntiCodiceFiscale()` and in `spid_profile`.
+
+Users stored in the old form are no longer found at login: without the steps below, each of them would get a second account on the next login. Normalizing is a one-way step: 2.x looks users up in the old form, so rolling back to 2.x afterwards needs a database restore.
+
+1. Before the upgrade, install 3.0 on a copy of production data (or a staging environment) and check what would change:
+
+   ```bash
+   php artisan spid:normalize-fiscal-codes --dry-run
+   ```
+
+2. If the command reports conflicts (`Normalizing would give one fiscal code to several users`), the listed users already are duplicates of the same person (for example one created with `TINIT-` and one without). Merge them, or fix their `fiscal_code`, and run the dry run again. The command prints user ids and a keyed hash, never the fiscal codes.
+
+3. Deploy in this order, so that no login runs between the new code and the normalization:
+
+   ```bash
+   php artisan down                          # still on 2.x
+   # deploy 3.0 (composer install, migrations, ...)
+   php artisan spid:normalize-fiscal-codes
+   php artisan up
+   ```
+
+   The command changes nothing at all unless it can normalize every user without creating duplicates; users hidden by global scopes (for example soft-deleted ones) are included. With several servers or a rolling deployment, make maintenance mode global (`APP_MAINTENANCE_DRIVER=cache` with a shared cache store) and keep every 2.x server out of rotation until the command has run, otherwise logins served by 2.x recreate the old form.
+
+Also check:
+
+- Code that compares `fiscal_code` or `getFiscalNumber()` with a `TINIT-` value, and other systems that receive the stored fiscal code.
+- Tests that assert `MockOpenIDConnectClient::FISCAL_CODE` as the stored value: use `MockOpenIDConnectClient::NORMALIZED_FISCAL_CODE`.
+- Log correlation: the `fiscal_code` hash written by `LogRedactor` is now computed on the normalized value, so it differs from the hash in logs written by 2.x.
+
 ## Upgrading from 1.x to 2.0
 
 2.0 fixes several bugs that made 1.x unusable in practice (the `spid.valid` middleware logged every user out, `redirect_to` was never applied, the facade did not resolve). Most applications only need the steps marked **required**.

@@ -9,6 +9,21 @@ This page describes what the package protects against, what it leaves to your ap
 - **Nonce:** a random `nonce` is sent and compared with the ID token claim when the claim is present, see [KI-02](known-issues.md#ki-02-nonce-is-optional-and-the-userinfo-subject-is-not-matched).
 - **Callback parameters:** only `code`, `state`, `error` and `error_description` are read, and only when they are strings; other request input never reaches the OIDC library.
 
+## SPID level and identity provider
+
+By default the package accepts any SPID level and any identity provider that AAC authenticates. Services that are legally required to use a minimum level set `required_acr`:
+
+```dotenv
+SPID_TRENTINO_REQUIRED_ACR=SpidL2
+SPID_TRENTINO_ALLOWED_ISSUER_SOURCES="https://idp-a.example,https://idp-b.example"   # optional
+```
+
+- The level is requested from AAC with `acr_values=https://www.spid.gov.it/SpidL2` and checked on the callback, so a login that AAC completed at a lower level is still refused.
+- The level is read from the verified ID token `acr` claim first, then from the userinfo `enti-acr.acr` claim (`claims.acr`). A higher level satisfies a lower requirement. A login whose level is missing or not a SPID level is rejected.
+- With `allowed_issuer_sources`, the identity provider is read from `enti-issuersource.issuerSource` (`claims.issuer_source`) and must match one of the listed values exactly; a missing value is rejected.
+- The check runs before anything is stored in the session: a rejected login leaves no tokens or user behind, writes an `authentication_rejected` row to the [transaction log](transaction-log.md), logs `[SPID] Login rejected` (reason and levels, no personal data) and shows a dedicated message (see [troubleshooting](troubleshooting.md#login-rejected-for-the-spid-level-or-the-identity-provider)).
+- The AAC claim names are not yet verified against a real response ([KI-01](known-issues.md#ki-01-aac-claim-names-are-not-verified-against-a-real-userinfo-response)). If AAC uses other names, change `claims.acr` and `claims.issuer_source` in the published configuration instead of disabling the check.
+
 ## Session fallback for lost cookies
 
 Some networks (for example corporate proxies) strip the session cookie, so the callback arrives with an empty session and the login fails. Setting `session_fallback` to `true` keeps a copy of the pending login in the cache:
@@ -49,9 +64,18 @@ The package does not validate the ID token a second time with another library. G
 - **Open redirects:** post-login and post-logout targets come from configuration (`redirect_to`, `logout_redirect_to`, `error_redirect_to`) or from the intended URL stored server side by Laravel; no target is read from request parameters.
 - The logout ends the application session only; the SPID session at the identity provider stays active.
 
+## Rate limiting
+
+Every request to `spid.login` and `spid.callback` writes a [transaction log](transaction-log.md) row that must be kept for at least 24 months, and neither route needs authentication. The package therefore limits both routes with the `spid-laravel-trentino` rate limiter: by default 20 requests per minute for each client IP on each route (`throttle` = `'20,1'`). A user needs one request on each route per login, so an IP address can complete 20 logins per minute. Throttled requests get a `429 Too Many Requests` response and write no log row. Logout is not limited.
+
+- The limit is keyed by `Request::ip()`. Behind a load balancer or reverse proxy, configure [trusted proxies](https://laravel.com/docs/requests#configuring-trusted-proxies); otherwise every user shares the proxy's address and the limit applies to all of them together.
+- Offices where many users share one public address (municipal networks behind NAT) may need a higher limit, for example `SPID_TRENTINO_THROTTLE="60,1"`.
+- The limiter uses the default cache store; with several servers, use a shared store so the limit is global.
+- If you register your own routes (`register_routes` = `false`), add the limiter yourself with `->middleware(ThrottleRequests::using('spid-laravel-trentino'))`.
+
 ## Transaction log
 
-The SPID/CIE OIDC transaction log stores the OIDC messages of every login for at least 24 months, encrypted with `APP_KEY` and signed with an HMAC; access and refresh tokens only as SHA-256 hashes, the client secret never. Its searchable columns (`sub`, authorization code, IP address, user agent) are stored in clear for indexing: restrict access to the table. See [transaction log](transaction-log.md).
+The SPID/CIE OIDC transaction log stores the OIDC messages of every login for at least 24 months, encrypted with `APP_KEY`, signed with a versioned HMAC key and linked by a SHA-256 hash chain that `spid:verify-logs` checks; access and refresh tokens only as SHA-256 hashes, the client secret never. Its searchable columns (`sub`, authorization code, IP address, user agent) are stored in clear for indexing: restrict access to the tables. The chain shows deleted, inserted and edited rows; only the daily digests on write-once storage (`transaction_log.digest_disk`) make a rebuilt chain detectable, so enable them in production. See [transaction log](transaction-log.md).
 
 ## Logging and personal data
 
@@ -71,9 +95,12 @@ The SPID/CIE OIDC transaction log stores the OIDC messages of every login for at
 
 - Serve the application over HTTPS and set `SESSION_SECURE_COOKIE=true`.
 - Point `SPID_TRENTINO_PROVIDER_URL` to the production AAC (the default is the test environment).
-- Keep `SPID_TRENTINO_CLIENT_SECRET` and `APP_KEY` out of version control.
+- Keep `SPID_TRENTINO_CLIENT_SECRET`, `APP_KEY` and `SPID_TRENTINO_TRANSACTION_LOG_KEYS` out of version control, and escrow every key that protected retained transaction log rows.
+- Set `SPID_TRENTINO_TRANSACTION_LOG_DIGEST_DISK` to write-once storage and schedule `spid:log-digest` and `spid:verify-logs`.
 - Set `APP_DEBUG=false`; set `LOG_LEVEL` to `info` or higher.
 - With several servers, use a shared session store and a shared cache store.
 - Keep the server clock in sync (NTP); ID token checks allow 300 seconds of skew.
 - Protect routes with `['web', 'auth', 'spid.refresh', 'spid.valid']`.
 - Schedule `spid:check-logs` with an alert, and decide whether a login without a transaction log record is acceptable (`transaction_log.fail_closed`).
+- Set `required_acr` (and, if required, `allowed_issuer_sources`) when your service needs a minimum SPID level.
+- Keep the `throttle` limit on (configure trusted proxies so it sees real client addresses).

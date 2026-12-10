@@ -102,6 +102,20 @@ Two different situations:
 - **Cause:** `transaction_log.fail_closed` is `true` and a transaction log row could not be written. The log has `[SPID] Transaction log write failed` (with the exception class) followed by `[SPID] Login aborted: the transaction log is unavailable`.
 - **Fix:** run `php artisan spid:check-logs` and fix the database problem it reports (missing table: publish and run the migrations; read-only or full database). Logins work again as soon as rows can be written. See [failure handling](transaction-log.md#failure-handling).
 
+## Login rejected for the SPID level or the identity provider
+
+- **Message:** `Your SPID login does not meet the security level required by this service.` or `Your identity provider is not accepted by this service.`
+- **Log:** `[SPID] Login rejected` with `reason` (`acr` or `issuer_source`) and one of:
+  - `The SPID level <acr> is below the required SpidLn.`: the user logged in at a lower level; AAC should have asked for the required one (check that the login request carries `acr_values`).
+  - `The SPID level of the login could not be determined (required: SpidLn).`: neither the ID token `acr` nor `enti-acr.acr` carries a SPID level. Inspect the `token_response` and `userinfo_response` rows of the [transaction log](transaction-log.md) and adjust `claims.acr`.
+  - `The identity provider [<source>] is not allowed.` or `The identity provider of the login could not be determined.`: check `allowed_issuer_sources` and `claims.issuer_source`.
+
+## 429 Too Many Requests on the SPID login or callback
+
+- **Cause:** the client IP sent more requests to `spid.login` or `spid.callback` than `throttle` allows (default 20 per minute on each route).
+- **If every user hits it at once:** the application sees the proxy's address instead of the client's. Configure [trusted proxies](https://laravel.com/docs/requests#configuring-trusted-proxies).
+- **If one office hits it:** many users share one public address; raise the limit (`SPID_TRENTINO_THROTTLE="60,1"`). See [security](security.md#rate-limiting).
+
 ## Other errors
 
 | Message | Cause | Fix |
@@ -113,3 +127,4 @@ Two different situations:
 | Changes to `.env` have no effect | Configuration is cached | `php artisan config:clear` |
 | `A SPID login succeeded at ... but no transaction log row was written since ...` (`spid:check-logs`) | Logins work but the log is not written (fail-open mode hides this from users) | Look for `[SPID] Transaction log write failed` in the application log; consider `transaction_log.fail_closed` |
 | `Row #... failed the integrity check.` (`spid:check-logs`) | The row's payload or HMAC was changed, or `APP_KEY` was rotated (see [KI-13](known-issues.md#ki-13-transaction-log-integrity-checks-depend-on-the-current-app_key)) | Investigate before pruning; restore `APP_KEY` if it was rotated |
+| `spid-laravel-trentino.throttle must be "max" or "max,decayMinutes" ...` (every request and artisan command) | `SPID_TRENTINO_THROTTLE` has an invalid value, such as `0` or `true` | Use `20,1`, `60,1` or `null`. If the value is in a cached configuration, delete `bootstrap/cache/config.php` (or fix `.env` and run `php artisan config:cache` once boot works) |

@@ -69,13 +69,45 @@ There are no Critical issues open.
 - **Impact:** with a public client (empty `SPID_TRENTINO_CLIENT_SECRET`), AAC may reject every refresh; users are then sent back to the SPID login when the access token expires. Not tested against AAC.
 - **Suggested fix:** for public clients, override `refreshToken()` to send `client_id` in the body without an `Authorization` header; until then, prefer a confidential client.
 
-### KI-13: Transaction log integrity checks depend on the current APP_KEY
+### KI-20: A failed refresh forgets tokens that may still be valid
 
 - **Severity:** Medium
-- **Location:** `src/Models/SpidTransactionLog.php` (`hmac()`, `verifyIntegrity()`)
-- **Current behavior:** payloads are encrypted and their HMAC is computed with the current `APP_KEY`. After a key rotation, old rows can still be decrypted when the old key is in `APP_PREVIOUS_KEYS`, but `verifyIntegrity()` recomputes the HMAC with the new key and returns `false`.
-- **Impact:** within the 24-month retention, a rotated `APP_KEY` makes older records fail integrity checks even though they were not tampered with.
-- **Suggested fix:** store a key identifier with each row and keep a dedicated, versioned HMAC key (for example from configuration) instead of `APP_KEY`.
+- **Location:** `src/Http/Middleware/RefreshSpidTokenIfNeeded.php:33-44`, `src/OpenIdConnect/LaravelOpenIDConnectClient.php:330`
+- **Current behavior:** the middleware refreshes the access token within 60 seconds of its expiry and, on any `OpenIDConnectClientException`, forgets the access token, refresh token and expiry. The client wraps connection errors and timeouts into that exception, so a transient network problem is treated like a revoked refresh token. Other exceptions propagate.
+- **Impact:** a slow or briefly unreachable AAC logs users out although their access token is still valid for up to a minute. Related to [KI-04](#ki-04-no-configurable-http-timeout) and [KI-03](#ki-03-concurrent-refreshes-can-log-the-user-out) (same middleware, same outcome).
+- **Suggested fix:** forget the tokens only when AAC answers with an error (for example `invalid_grant`); on connection errors keep them until they actually expire and retry on the next request.
+
+### KI-21: Logout does not revoke tokens or end the session at AAC
+
+- **Severity:** Medium
+- **Location:** `src/SpidTrentino.php:141` (`logout()`), `src/Models/SpidTransactionLog.php:43-44` (`revocation_request` and `revocation_response` never written)
+- **Current behavior:** logout ends the application session only. The refresh token is not revoked at AAC, and the user is not sent to AAC's end-session endpoint.
+- **Impact:** a refresh token copied before logout stays usable until it expires, and the SPID session at the identity provider stays active on shared computers.
+- **Suggested fix:** revoke the refresh token (`revokeToken()`) and log `revocation_request` / `revocation_response`; optionally redirect to `end_session_endpoint` with `id_token_hint`.
+
+### KI-22: Client IP addresses are wrong behind a proxy without trusted proxies
+
+- **Severity:** Medium
+- **Location:** `src/Services/SpidTransactionLogger.php:138` (`Request::ip()`), `src/OpenIdConnect/LaravelOpenIDConnectClient.php:359` (session fallback fingerprint)
+- **Current behavior:** both read `Request::ip()`, which is the load balancer's address unless the application configures trusted proxies.
+- **Impact:** every transaction log row records the proxy IP instead of the user's, and the `session_fallback` binding degrades to the user agent only.
+- **Suggested fix:** document the trusted proxies requirement in installation and security docs, and warn in the health-check command proposed in [KI-17](#ki-17-transaction-log-write-failures-do-not-stop-or-alert-anyone) when all recent rows share one private IP.
+
+### KI-23: A failing local login leaves a half-populated session
+
+- **Severity:** Medium
+- **Location:** `src/SpidTrentino.php:98-102` (tokens, `SessionKeys::USER` and `SpidTrentinoLoggedIn` before the local login), `src/Http/Controllers/SpidAuthController.php:36` (`authenticateFromSpid()` called outside the `try` of `callback()`), `src/Traits/SpidAuthenticatesUsers.php:64` (`save()`), unique index at `database/migrations/add_spid_trentino_columns_to_users_table.php:14`
+- **Current behavior:** `handleCallback()` stores the tokens and the SPID user and dispatches `SpidTrentinoLoggedIn` before `authenticateFromSpid()` runs. If that throws (database error, or the unique `fiscal_code` index when two first logins of the same person race), the user gets a 500 page and the session keeps SPID tokens without a local login.
+- **Impact:** a confusing error for the user, listeners that ran for a login that did not happen, and SPID data left in the session.
+- **Suggested fix:** store the session data and dispatch the event only after the local login succeeds, retry once on a unique-constraint violation, and route other failures to `spidLoginFailed()`. The event change overlaps with [KI-27](#ki-27-no-event-carries-both-the-spid-identity-and-the-local-user).
+
+### KI-24: Login errors are English only and a cancelled login is reported as a failure
+
+- **Severity:** Medium
+- **Location:** `src/Traits/SpidAuthenticatesUsers.php:77-80` (`spidLoginFailed()`)
+- **Current behavior:** every failure flashes the hard-coded message `SPID authentication failed. Please try again.` and is logged at error level, including `access_denied` when the user simply cancelled on AAC.
+- **Impact:** Italian public administration sites show an English message, and cancelled logins pollute error logs and alerts.
+- **Suggested fix:** translatable messages (a language file or configurable strings), a distinct message and `info` level for `access_denied`.
 
 ### KI-14: The transaction log does not record federation trust chains or follow lost sessions
 
@@ -132,12 +164,57 @@ There are no Critical issues open.
 - **Current behavior:** the Packagist badges need the package to be published on Packagist, and the coverage badge needs the `CODECOV_TOKEN` repository secret.
 - **Impact:** badges show "not found" or "unknown" until then.
 - **Suggested fix:** submit the package to Packagist and add the secret.
+| KI-13 | Transaction log integrity checks depended on the current `APP_KEY`: rotating it made older rows fail `verifyIntegrity()` | Versioned HMAC keys (`transaction_log.keys`, `transaction_log.current_key`); each row records its key in `key_id` and is verified with that key. Rows signed with `app` (`APP_KEY`, including every row written before the upgrade) are also verified with the keys in `APP_PREVIOUS_KEYS`. See [keys and rotation](transaction-log.md#keys-and-rotation) |
+| KI-15 | The transaction log was not tamper-evident: a row could be rewritten with a recomputed HMAC, and deleted rows left no trace | SHA-256 hash chain over every row, checkpoints recorded by `spid:prune-logs`, `spid:verify-logs`, and daily digests of the chain on write-once storage with `spid:log-digest`; key escrow documented. See [hash chain](transaction-log.md#hash-chain) |
+| KI-17 | Transaction log write failures did not stop or alert anyone | `transaction_log.fail_closed` (opt-in) aborts logins and refreshes whose row cannot be written; `spid:check-logs` detects a missing table, logins without rows and rows that fail their integrity check. See [failure handling](transaction-log.md#failure-handling) and [monitoring](transaction-log.md#monitoring) |
+| KI-18 | The SPID assurance level and identity source were not enforced | `required_acr` (requested with `acr_values`, enforced on the callback) and `allowed_issuer_sources`, read through configurable `claims.acr` and `claims.issuer_source` paths. The default claim names still depend on [KI-01](#ki-01-aac-claim-names-are-not-verified-against-a-real-userinfo-response), which stays open. See [security](security.md#spid-level-and-identity-provider) |
 
 ## Resolved since 2.1
 
 | # | Issue | Fixed by |
 |---|-------|----------|
-| KI-17 | Transaction log write failures did not stop or alert anyone | `transaction_log.fail_closed` (opt-in) aborts logins and refreshes whose row cannot be written; `spid:check-logs` detects a missing table, logins without rows and rows that fail their integrity check. See [failure handling](transaction-log.md#failure-handling) and [monitoring](transaction-log.md#monitoring) |
+| KI-16 | Unauthenticated requests to `spid.login` and `spid.callback` grew the transaction log without bound | `throttle` option (default `'20,1'`) rate limiting both routes per client IP and route; throttled requests write no row. See [rate limiting](security.md#rate-limiting) |
+| KI-19 | Fiscal codes were not normalized before matching users: `TINIT-X`, `X` and `x` were three different users | `Support\FiscalCode::normalize()` (trim, uppercase, strip `TINIT-`) for matching and storage, and `spid:normalize-fiscal-codes` for existing users. Breaking; see [UPGRADE.md](../UPGRADE.md#upgrading-from-2x-to-30) |
+
+### KI-25: Pruning deletes in a single statement
+
+- **Severity:** Low
+- **Location:** `src/Console/Commands/PruneSpidTransactionLogs.php:40`
+- **Current behavior:** `spid:prune-logs` deletes every expired row with one `DELETE` statement.
+- **Impact:** on large tables the delete is one long-running transaction: replication lag, undo growth and lock contention on MySQL and PostgreSQL, and a database-wide write lock on SQLite that blocks logins writing to the log.
+- **Suggested fix:** delete in chunks by id.
+
+### KI-26: The login button does not follow the AgID SPID button guidelines
+
+- **Severity:** Low
+- **Location:** `resources/views/components/login-button.blade.php:1-5`
+- **Current behavior:** the component renders a text link labelled "Entra con SPID" with Bootstrap-style theme classes (`btn btn-light-primary`); it has none of the official SPID button graphics (logo, colors, sizes, accessible markup).
+- **Impact:** sites using the component do not match the official SPID look, which users rely on to recognize a genuine SPID login.
+- **Suggested fix:** render the official "Entra con SPID" button (logo and styles from the AgID kit) with size options, keeping the current markup available.
+
+### KI-27: No event carries both the SPID identity and the local user
+
+- **Severity:** Low
+- **Location:** `src/SpidTrentino.php:102` (the only login event, dispatched before the local login)
+- **Current behavior:** `SpidTrentinoLoggedIn` carries the SPID DTO before the local user exists; Laravel's `Login` event carries the user without the SPID data.
+- **Impact:** applications that need both (audit, role assignment) must combine two events or override the controller.
+- **Suggested fix:** a `SpidTrentinoUserAuthenticated` event dispatched after `authenticateFromSpid()` with the DTO and the user model. See also [KI-23](#ki-23-a-failing-local-login-leaves-a-half-populated-session).
+
+### KI-28: `redirectTo()` contains application logic
+
+- **Severity:** Low
+- **Location:** `src/Traits/SpidAuthenticatesUsers.php:83,93-94`
+- **Current behavior:** without `redirect_to`, users with `hasRole('admin')` are sent to `/admin/dashboard`, a path the package cannot know exists.
+- **Impact:** applications with admin users but no such route get a 404 after login.
+- **Suggested fix:** a configurable map (or no special case), with the current behavior kept as an opt-in.
+
+### KI-29: Transaction log rows are not linked to the local user
+
+- **Severity:** Low
+- **Location:** `database/migrations/create_spid_transaction_logs_table.php:25` (`sub` is the only identity column)
+- **Current behavior:** rows can be connected to a person only through the OIDC `sub`, which the `users` table stores inside the `spid_profile` JSON, not as a column. The documentation does not explain how retention (at least 24 months) interacts with erasure requests.
+- **Impact:** answering a GDPR access or erasure request requires ad hoc queries, and teams may delete rows they are required to keep.
+- **Suggested fix:** store a reference to the local user (or index `sub` on `users`), and document, with the DPO, the legal basis for keeping the log after an erasure request.
 
 ## Resolved in 2.0
 

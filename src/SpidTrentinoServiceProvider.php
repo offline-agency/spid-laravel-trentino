@@ -18,6 +18,7 @@ use OfflineAgency\SpidLaravelTrentino\Console\Commands\VerifySpidTransactionLogs
 use OfflineAgency\SpidLaravelTrentino\Console\Commands\WriteSpidTransactionLogDigest;
 use OfflineAgency\SpidLaravelTrentino\Http\Middleware\EnsureValidSpidToken;
 use OfflineAgency\SpidLaravelTrentino\Http\Middleware\RefreshSpidTokenIfNeeded;
+use OfflineAgency\SpidLaravelTrentino\LocalSimulator\LocalAacClient;
 use OfflineAgency\SpidLaravelTrentino\OpenIdConnect\LaravelOpenIDConnectClient;
 use OfflineAgency\SpidLaravelTrentino\Support\RouteThrottle;
 use OfflineAgency\SpidLaravelTrentino\Support\SpidLevel;
@@ -28,7 +29,9 @@ class SpidTrentinoServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/../config/spid-laravel-trentino.php', 'spid-laravel-trentino');
 
-        $this->app->bind(LaravelOpenIDConnectClient::class, fn (): LaravelOpenIDConnectClient => $this->makeClient());
+        $this->app->bind(LaravelOpenIDConnectClient::class, fn (): LaravelOpenIDConnectClient => $this->localSimulatorActive()
+            ? new LocalAacClient
+            : $this->makeClient());
         $this->app->scoped(SpidTrentino::class);
     }
 
@@ -46,6 +49,10 @@ class SpidTrentinoServiceProvider extends ServiceProvider
 
         if (Config::boolean('spid-laravel-trentino.register_routes', true)) {
             $this->loadRoutesFrom(__DIR__.'/../routes/spid-trentino-auth.php');
+        }
+
+        if ($this->localSimulatorActive()) {
+            $this->loadRoutesFrom(__DIR__.'/../routes/spid-trentino-local-simulator.php');
         }
 
         if ($this->app->runningInConsole()) {
@@ -85,6 +92,24 @@ class SpidTrentinoServiceProvider extends ServiceProvider
 
             return Limit::perMinutes($decayMinutes, $max)->by($request->route()?->getName().'|'.$request->ip());
         });
+    }
+
+    /**
+     * The local AAC simulator runs only when local_simulator.enabled is true
+     * and the environment is in local_simulator.environments, and never in
+     * production even if that list includes it.
+     */
+    private function localSimulatorActive(): bool
+    {
+        if (! filter_var(Config::get('spid-laravel-trentino.local_simulator.enabled'), FILTER_VALIDATE_BOOL)
+            || $this->app->environment('production')) {
+            return false;
+        }
+
+        $environments = Config::get('spid-laravel-trentino.local_simulator.environments', ['local']);
+        $environments = is_array($environments) ? array_values(array_filter($environments, is_string(...))) : [];
+
+        return $environments !== [] && $this->app->environment($environments);
     }
 
     private function makeClient(): LaravelOpenIDConnectClient
